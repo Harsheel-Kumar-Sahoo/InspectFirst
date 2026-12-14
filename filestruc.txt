@@ -1,0 +1,13 @@
+inspectfirst/
+├── .gitignore
+├── requirements.txt
+├── check_data.py
+├── run_baselines.py
+├── src/
+│   ├── __init__.py
+│   ├── config.py
+│   ├── data_io.py
+│   ├── metrics.py
+│   ├── feeder_baseline.py
+│   └── inspection_baseline.py
+└── data/statement_3/{train,val,test}/    <- your files, never uploaded

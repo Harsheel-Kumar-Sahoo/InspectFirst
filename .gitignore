@@ -1,0 +1,22 @@
+# Confidential data and anything made from it (NDA)
+data/
+outputs/
+*.parquet
+*.csv
+*.xlsx
+*.zip
+*.pkl
+*.joblib
+*.log
+
+# Secrets and download links
+.env
+secrets*
+token*.txt
+download_link*
+
+# Python clutter
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
