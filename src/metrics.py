@@ -1,6 +1,6 @@
 """Job: scoring functions and the AT&C loss formula.
 Imports: numpy, pandas, sklearn, src.config. Exports: wape, mae, add_losses,
-feeder_losses, ranking_quality, class_report."""
+feeder_losses, ranking_quality, feeder_scores, print_comparison, inspection_scores, class_report."""
 import numpy as np
 import pandas as pd
 from sklearn.metrics import f1_score, precision_recall_fscore_support
@@ -48,10 +48,10 @@ def feeder_losses(df):
     return add_losses(totals)
 
 
-def ranking_quality(actual, predicted):
-    """How well predicted AT&C loss orders the feeders."""
+def ranking_quality(actual, predicted, column="atc_loss"):
+    """How well a predicted loss orders the feeders."""
     both = pd.concat(
-        [actual["atc_loss"].rename("a"), predicted["atc_loss"].rename("p")], axis=1
+        [actual[column].rename("a"), predicted[column].rename("p")], axis=1
     ).dropna()
     k = max(1, int(round(config.TOP_FRACTION * len(both))))
     overlap = len(set(both["a"].nlargest(k).index) & set(both["p"].nlargest(k).index))
@@ -62,6 +62,52 @@ def ranking_quality(actual, predicted):
         "top_k": k,
         "top_k_hit_rate": overlap / k,
     }
+
+
+def feeder_scores(actual, predicted):
+    """All feeder metrics for one set of predictions, as {name: value}."""
+    scores = {}
+    for col in config.FEEDER_TARGETS:
+        scores[f"{col} WAPE %"] = wape(actual[col], predicted[col])
+        scores[f"{col} MAE"] = mae(actual[col], predicted[col])
+
+    complete = actual[config.FEEDER_TARGETS].notna().all(axis=1)
+    month_a = add_losses(actual[complete])
+    month_p = add_losses(predicted[complete])
+    feeder_a = feeder_losses(actual[complete])
+    feeder_p = feeder_losses(predicted[complete])
+    for col in ["billing_loss", "collection_loss", "atc_loss"]:
+        quality = ranking_quality(feeder_a, feeder_p, col)
+        scores[f"{col} MAE per feeder-month"] = mae(month_a[col], month_p[col])
+        scores[f"{col} MAE per feeder"] = mae(feeder_a[col], feeder_p[col])
+        scores[f"{col} rank Spearman"] = quality["spearman"]
+        scores[f"{col} top-{quality['top_k']} hit rate"] = quality["top_k_hit_rate"]
+    return scores
+
+
+def print_comparison(title, results):
+    """results: {model name: feeder_scores output}. Prints them side by side."""
+    print(f"\n{title}")
+    print(f"  {'metric':<40}" + "".join(f"{name:>14}" for name in results))
+    for metric in next(iter(results.values())):
+        cells = "".join(f"{scores[metric]:>14.3f}" for scores in results.values())
+        print(f"  {metric:<40}{cells}")
+
+
+def inspection_scores(y_true, y_pred, classes):
+    """Macro-F1 and per-class scores as {name: value}. Class names are masked:
+    class_1 is the first of `classes`, class_2 the second, and so on."""
+    present = [c for c in classes if c in set(y_true)]
+    precision, recall, f1, _ = precision_recall_fscore_support(
+        y_true, y_pred, labels=present, average=None, zero_division=0
+    )
+    scores = {"macro-F1": float(np.mean(f1))}
+    for i, name in enumerate(present):
+        number = classes.index(name) + 1
+        scores[f"class_{number} precision"] = float(precision[i])
+        scores[f"class_{number} recall"] = float(recall[i])
+        scores[f"class_{number} f1"] = float(f1[i])
+    return scores
 
 
 def class_report(y_true, y_pred):

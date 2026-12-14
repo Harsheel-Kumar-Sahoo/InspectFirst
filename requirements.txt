@@ -2,4 +2,4 @@ pandas>=2.2.3
 numpy>=2.1
 pyarrow>=18
 scikit-learn>=1.6
-lightgbm>=4.5
+lightgbm>=4.7
