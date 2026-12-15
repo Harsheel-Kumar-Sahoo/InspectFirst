@@ -59,10 +59,13 @@ def rank_feeders(monthly, typical):
     table["confidence"] = np.where(
         table["months"] >= config.MIN_FEEDER_MONTHS, "normal", "low"
     )
-    # "normal" confidence first, so a single odd month cannot top the list
+    # Above-typical feeders first. Among them, "normal" confidence first, so a
+    # single odd month cannot top the list.
+    table["above_typical"] = table["excess_kwh_per_month"] > 0
     table = table.sort_values(
-        ["confidence", "excess_kwh_per_month", "atc_loss"], ascending=False
-    ).reset_index()
+        ["above_typical", "confidence", "excess_kwh_per_month", "atc_loss"],
+        ascending=False,
+    ).drop(columns="above_typical").reset_index()
     table.insert(0, "rank", range(1, len(table) + 1))
     return table
 

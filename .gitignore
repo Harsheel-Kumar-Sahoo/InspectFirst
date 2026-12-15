@@ -16,6 +16,8 @@ token*.txt
 download_link*
 
 # Python clutter
+*.egg-info/
+build/
 __pycache__/
 *.pyc
 .venv/

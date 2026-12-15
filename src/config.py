@@ -19,8 +19,13 @@ INSPECTION_ID = "consumer_id"
 AREA_LEVELS = ["circle_name", "division", "sub_division", "section"]  # big to small
 INSPECTION_INPUTS = ["consumer_id", "inspection_date"] + AREA_LEVELS
 CLASS_TARGET = "irregularity_found"
-# Working choice until the organisers confirm which column is scored.
-AMOUNT_TARGET = "final_net_bill_amoun"
+# Irregularity codes in the data dictionary (meanings unconfirmed)
+CLASS_CODES = ["DT", "DAE", "UUE", "FSMTR", "NOIRR"]
+# Assessment targets are our own choice (docs/assumptions.md). Edit here only.
+PRIMARY_AMOUNT_TARGET = "final_net_bill_amoun"
+SECOND_AMOUNT_TARGET = "amount"
+AMOUNT_TARGETS = [PRIMARY_AMOUNT_TARGET, SECOND_AMOUNT_TARGET]
+AMOUNT_TARGET = PRIMARY_AMOUNT_TARGET  # the one used to rank areas
 
 # An area needs at least this many training rows, else we use the level above it
 MIN_AREA_ROWS = 1
@@ -80,14 +85,48 @@ MAX_CLASS_WEIGHT = 20.0
 # Which method to use for each task: "lightgbm" or "baseline" (pick the VAL winner)
 FEEDER_METHOD = "lightgbm"
 TYPE_METHOD = "lightgbm"
-AMOUNT_METHOD = "lightgbm"
+# Amount method per target, chosen from the table printed by evaluate_all.py
+AMOUNT_CANDIDATES = [
+    "area_median", "single_l1", "tweedie", "two_part_expected", "two_part_median",
+]
+AMOUNT_METHODS = {PRIMARY_AMOUNT_TARGET: "single_l1", SECOND_AMOUNT_TARGET: "single_l1"}
+TWEEDIE_VARIANCE_POWER = 1.5
 
 # Hotspot lists and evidence sheets
 OUTPUT_DIR = ROOT / "outputs" / "hotspots"
-FIT_SPLITS = ("train",)  # the last stage changes this to ("train", "val")
+FIT_SPLITS = ("train",)  # what the hotspot lists learn from
 EVIDENCE_TOP_N = 10      # sheets written per list
 MIN_FEEDER_MONTHS = 6    # fewer months than this = low confidence
 MIN_HISTORY = 30         # fewer past inspections than this = "uncertain" area
 MIN_CELL = 10            # hide observed figures for groups smaller than this
 SHRINK_STRENGTH = 30     # pulls small areas towards the overall figure
 RECENT_DAYS = 180        # window used for an area's expected assessment
+
+# Metrics (reasons in docs/assumptions.md)
+FEEDER_METRICS = ["WAPE %", "MAE"]
+AMOUNT_METRICS = ["MAE", "WAPE %", "MedAE"]
+AMOUNT_SELECT_METRIC = "MAE (INR)"
+TYPE_MAIN_METRIC = "macro-F1"
+COLLECTION_EFF_CAP = 1.0  # collection efficiency counts as at most 100%
+METRICS_DIR = ROOT / "outputs" / "metrics"
+
+# Prediction files
+PREDICTION_DIR = ROOT / "outputs" / "predictions"
+FEEDER_PREDICTION_FILE = "feeder_energy_monthly_predictions.csv"
+INSPECTION_PREDICTION_FILE = "enforcement_inspections_predictions.csv"
+ROW_ID = "row_id"
+CONFIDENCE_COLUMN = "irregularity_confidence"
+DERIVED_FEEDER_COLUMNS = [
+    "billing_efficiency_pct", "collection_efficiency_pct", "atc_loss_pct",
+]
+FEEDER_PREDICTION_COLUMNS = (
+    [ROW_ID, FEEDER_ID, "month"] + FEEDER_TARGETS + DERIVED_FEEDER_COLUMNS
+)
+INSPECTION_PREDICTION_COLUMNS = (
+    [ROW_ID, INSPECTION_ID, "inspection_date", CLASS_TARGET]
+    + AMOUNT_TARGETS + [CONFIDENCE_COLUMN]
+)
+AMOUNT_DECIMALS = {PRIMARY_AMOUNT_TARGET: 2, SECOND_AMOUNT_TARGET: 0}
+
+# Never model inputs: ids and row order (old ids were ordered by outcome)
+FORBIDDEN_FEATURES = [INSPECTION_ID, ROW_ID, "index"]

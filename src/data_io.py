@@ -29,8 +29,7 @@ def load_inspections(split):
     required = list(config.INSPECTION_INPUTS)
     if split != "test":
         required.append(config.CLASS_TARGET)
-        if config.AMOUNT_TARGET:
-            required.append(config.AMOUNT_TARGET)
+        required += config.AMOUNT_TARGETS
     df = _load(split, config.INSPECTION_FILE, required)
     df["inspection_date"] = pd.to_datetime(df["inspection_date"], errors="coerce")
     return df

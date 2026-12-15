@@ -1,6 +1,6 @@
 """Job: turn test-available inspection columns (date and area) into features.
 Imports: pandas, src modules. Exports: FEATURE_COLUMNS, AREA_COLUMNS,
-fit_vocabulary, build_features, area_keys."""
+fit_vocabulary, build_features, area_keys, assert_no_id_leakage."""
 import pandas as pd
 
 from src import config
@@ -21,6 +21,7 @@ FEATURE_COLUMNS = [
     "section_month_share",
     "section_day_share",
 ]
+assert not set(FEATURE_COLUMNS) & set(config.FORBIDDEN_FEATURES), "id used as feature"
 
 
 def fit_vocabulary(train):
@@ -40,7 +41,8 @@ def _share(keys):
 
 def build_features(df, vocabulary):
     """One row of features per input row, in the same order."""
-    data = df[config.INSPECTION_INPUTS]  # targets cannot get in from here on
+    # only date and area: no targets, no ids
+    data = df[["inspection_date"] + config.AREA_LEVELS]
     date = data["inspection_date"]
 
     x = pd.DataFrame(index=data.index)
@@ -63,3 +65,14 @@ def build_features(df, vocabulary):
 
     assert list(x.columns) == FEATURE_COLUMNS, "feature columns differ from the list"
     return x.astype(float)
+
+
+def assert_no_id_leakage(df, vocabulary):
+    """Run-time proof that features ignore consumer ids and row order: shuffle
+    the rows, scramble the ids and check nothing changes."""
+    assert df.index.is_unique, "row index must be unique"
+    changed = df.sample(frac=1, random_state=config.SEED).copy()
+    changed[config.INSPECTION_ID] = changed[config.INSPECTION_ID].to_numpy()[::-1]
+    original = build_features(df, vocabulary)
+    again = build_features(changed, vocabulary).reindex(df.index)
+    assert original.equals(again), "features depend on ids or row order"

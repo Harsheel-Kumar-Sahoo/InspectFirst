@@ -1,9 +1,13 @@
 """Job: scoring functions and the AT&C loss formula.
 Imports: numpy, pandas, sklearn, src.config. Exports: wape, mae, add_losses,
-feeder_losses, ranking_quality, feeder_scores, print_comparison, inspection_scores, class_report."""
+feeder_losses, ranking_quality, feeder_scores, print_comparison, inspection_scores,
+class_report, median_ae, amount_scores."""
 import numpy as np
 import pandas as pd
-from sklearn.metrics import f1_score, precision_recall_fscore_support
+from sklearn.metrics import (
+    average_precision_score, f1_score, precision_recall_fscore_support,
+    precision_score, recall_score,
+)
 
 from src import config
 
@@ -26,13 +30,47 @@ def wape(y_true, y_pred):
     return float(100 * np.abs(y_true - y_pred).sum() / np.abs(y_true).sum())
 
 
+def median_ae(y_true, y_pred):
+    y_true, y_pred = _clean(y_true, y_pred)
+    return float(np.median(np.abs(y_true - y_pred)))
+
+
+METRIC_FUNCTIONS = {"MAE": mae, "WAPE %": wape, "MedAE": median_ae}
+
+
+def amount_scores(actual, predicted, probability=None):
+    """Amount metrics in rupees and on log(1 + rupees). If the method gives
+    P(amount > 0), also how well it tells zero from non-zero."""
+    actual, predicted = np.asarray(actual, float), np.asarray(predicted, float)
+    keep = np.isfinite(actual)
+    actual, predicted = actual[keep], np.clip(predicted[keep], 0, None)
+    scores = {}
+    for name in config.AMOUNT_METRICS:
+        scores[f"{name} (INR)"] = METRIC_FUNCTIONS[name](actual, predicted)
+    log_a, log_p = np.log1p(np.clip(actual, 0, None)), np.log1p(predicted)
+    scores["MAE (log)"] = mae(log_a, log_p)
+    scores["MedAE (log)"] = median_ae(log_a, log_p)
+    precision = recall = average = np.nan
+    if probability is not None:
+        probability = np.asarray(probability, float)[keep]
+        nonzero = actual > 0
+        flagged = probability > 0.5
+        precision = float(precision_score(nonzero, flagged, zero_division=0))
+        recall = float(recall_score(nonzero, flagged, zero_division=0))
+        average = float(average_precision_score(nonzero, probability))
+    scores["non-zero precision"] = precision
+    scores["non-zero recall"] = recall
+    scores["non-zero average precision"] = average
+    return scores
+
+
 def add_losses(df):
     """Add billing, collection and AT&C loss (%) from energy and money totals."""
     out = df.copy()
     billing_eff = out["billed_energy_kwh"] / out["input_energy_kwh"].replace(0, np.nan)
     collection_eff = (
         out["amount_collected_inr"] / out["amount_billed_inr"].replace(0, np.nan)
-    ).clip(upper=1.0)
+    ).clip(upper=config.COLLECTION_EFF_CAP)
     out["billing_loss"] = 100 * (1 - billing_eff)
     # billing_loss + collection_loss = atc_loss, exactly
     out["collection_loss"] = 100 * billing_eff * (1 - collection_eff)
@@ -68,8 +106,8 @@ def feeder_scores(actual, predicted):
     """All feeder metrics for one set of predictions, as {name: value}."""
     scores = {}
     for col in config.FEEDER_TARGETS:
-        scores[f"{col} WAPE %"] = wape(actual[col], predicted[col])
-        scores[f"{col} MAE"] = mae(actual[col], predicted[col])
+        for name in config.FEEDER_METRICS:
+            scores[f"{col} {name}"] = METRIC_FUNCTIONS[name](actual[col], predicted[col])
 
     complete = actual[config.FEEDER_TARGETS].notna().all(axis=1)
     month_a = add_losses(actual[complete])
@@ -86,11 +124,14 @@ def feeder_scores(actual, predicted):
 
 
 def print_comparison(title, results):
-    """results: {model name: feeder_scores output}. Prints them side by side."""
+    """results: {method name: scores dict}. Prints them side by side."""
     print(f"\n{title}")
-    print(f"  {'metric':<40}" + "".join(f"{name:>14}" for name in results))
+    print(f"  {'metric':<40}" + "".join(f"{name:>19}" for name in results))
     for metric in next(iter(results.values())):
-        cells = "".join(f"{scores[metric]:>14.3f}" for scores in results.values())
+        cells = "".join(
+            f"{'-':>19}" if pd.isna(scores[metric]) else f"{scores[metric]:>19.3f}"
+            for scores in results.values()
+        )
         print(f"  {metric:<40}{cells}")
 
 
