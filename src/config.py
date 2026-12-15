@@ -76,3 +76,18 @@ INSPECTION_MAX_TREES = 1500
 # Class weight strength to try: 0 = none, 0.5 = gentle, 1 = fully balanced
 CLASS_WEIGHT_POWERS = [0.0, 0.5, 1.0]
 MAX_CLASS_WEIGHT = 20.0
+
+# Which method to use for each task: "lightgbm" or "baseline" (pick the VAL winner)
+FEEDER_METHOD = "lightgbm"
+TYPE_METHOD = "lightgbm"
+AMOUNT_METHOD = "lightgbm"
+
+# Hotspot lists and evidence sheets
+OUTPUT_DIR = ROOT / "outputs" / "hotspots"
+FIT_SPLITS = ("train",)  # the last stage changes this to ("train", "val")
+EVIDENCE_TOP_N = 10      # sheets written per list
+MIN_FEEDER_MONTHS = 6    # fewer months than this = low confidence
+MIN_HISTORY = 30         # fewer past inspections than this = "uncertain" area
+MIN_CELL = 10            # hide observed figures for groups smaller than this
+SHRINK_STRENGTH = 30     # pulls small areas towards the overall figure
+RECENT_DAYS = 180        # window used for an area's expected assessment
